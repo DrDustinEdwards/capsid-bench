@@ -1,5 +1,5 @@
 // The things scripts repeat: the request headers, the retry with backoff, and a scratch
-// directory. Plain Node, no packages (CLAUDE.md: scripts carry none).
+// directory. Plain Node, no packages.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
