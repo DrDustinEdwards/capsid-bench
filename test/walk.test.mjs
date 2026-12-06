@@ -182,6 +182,10 @@ test("the second reader marks out only with out and exactly one listed code", ()
     "",
     null,
     "in, but ambiguous",
+    "Out of scope, but the tests are ambiguous.",
+    "out ambiguous because the issue is ambiguous",
+    "out ambiguous\nin",
+    "out `ambiguous",
   ]) {
     assert.deepEqual(parseModelDecision(text), { decision: "none" }, String(text));
   }
