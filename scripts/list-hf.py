@@ -39,7 +39,7 @@ rows = con.sql(f"""SELECT split, instance_id, repo, created, FAIL_TO_PASS, PASS_
 def size(patch):
     """Changed lines and files in the gold patch: how hard the fix is, for choosing practice tasks."""
     lines = (patch or "").splitlines()
-    changed = sum(1 for l in lines if l[:1] in "+-" and not l.startswith(("+++", "---")))
+    changed = sum(1 for l in lines if l[:1] in ("+", "-") and not l.startswith(("+++", "---")))
     return changed, sum(1 for l in lines if l.startswith("diff --git"))
 
 

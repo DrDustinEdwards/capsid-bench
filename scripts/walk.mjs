@@ -168,7 +168,10 @@ async function namesInBase(repo, base, names) {
       encoding: "utf8",
       maxBuffer: 1 << 30,
     });
-    if (grep.status > 1) throw new Error(`grep exited ${grep.status}`);
+    // No status at all is a grep that was killed (the output cap, a signal): an empty set from that would call every
+    // added name new.
+    if (grep.error || grep.status === null || grep.status > 1)
+      throw new Error(`grep exited ${grep.status ?? grep.signal ?? grep.error}`);
     return new Set(grep.stdout.split("\n").filter(Boolean));
   });
 }
