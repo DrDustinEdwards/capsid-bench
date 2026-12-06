@@ -5,6 +5,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./net.mjs";
+import { isoInstant } from "./seed.mjs";
 
 const SOURCES = ["swe-rebench", "swe-bench-live", "own"];
 const SPLITS = ["pilot", "full", "excluded"];
@@ -46,7 +47,11 @@ export function checkTask(task) {
   if (!Array.isArray(task.fail_to_pass) || task.fail_to_pass.length === 0)
     problems.push("fail_to_pass must list at least one test");
   if (!Array.isArray(task.pass_to_pass)) problems.push("pass_to_pass must be a list");
-  if (
+  // Date.parse reads a time with no zone in the machine's time zone, so the cutoff check would
+  // pass or fail by where it runs.
+  if (str("issue_created_at") && !isoInstant(task.issue_created_at))
+    problems.push("issue_created_at must be an ISO 8601 time with an explicit zone, such as Z");
+  else if (
     str("issue_created_at") &&
     !(Date.parse(task.issue_created_at) > Date.parse(CUTOFF)) &&
     task.split !== "excluded"

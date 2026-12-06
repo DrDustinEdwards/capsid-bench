@@ -8,7 +8,8 @@
 // For each scored run whose stored report carries `sealed`, it opens the run only when
 // every check passes. A run that fails one is a missing run (section 8): its status
 // becomes "missing", which scripts/analyze.mjs counts as a slot with no scored run, and
-// the reason is printed. A failure to reach drand stops the script instead.
+// the reason is printed, and so is a ciphertext that will not open although drand answered.
+// A failure to reach drand stops the script instead: it is probed once, before any run.
 //   - sealed/<run>.tlock exists and its SHA-256 is the one Capsid recorded;
 //   - its Sigstore bundle verifies against the public-good trust root, signed by
 //     bench-run.yml on main of this repository at the registered commit;
@@ -95,6 +96,10 @@ export async function unseal(data, { sealedDir, t, commit, tlock, sigstore }) {
     certificateIssuer: ACTIONS_ISSUER,
     certificateOIDs: { [WORKFLOW_SHA_OID]: commit },
   });
+  // Reach drand first, for the seal round itself. A failure here is the network's, and stops
+  // the script; a decryption that fails after this is the ciphertext's own.
+  const client = tlock.mainnetClient();
+  await client.get(round);
   const runs = [];
   const missing = [];
   let opened = 0;
@@ -117,9 +122,9 @@ export async function unseal(data, { sealedDir, t, commit, tlock, sigstore }) {
       runs.push({ ...run, status: "missing" });
       continue;
     }
-    const plain = await tlock.timelockDecrypt(ciphertext.toString("utf8"), tlock.mainnetClient());
     let outcome;
     try {
+      const plain = await tlock.timelockDecrypt(ciphertext.toString("utf8"), client);
       outcome = outcomeOf(run.id, JSON.parse(plain.toString("utf8")));
     } catch (err) {
       missing.push({ id: run.id, reason: err.message });

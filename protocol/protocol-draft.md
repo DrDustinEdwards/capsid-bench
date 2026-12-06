@@ -61,11 +61,13 @@ The problem statement is the issue body, without comments and without the pull r
 
 Validation is three offline reruns. The hidden tests must fail before the gold patch and pass after it on all three, identically. The leakage screen and the audit then run. Any failure excludes the task. There is no retry, and there is no replacement from outside the hashed list. A high exclusion count does not authorize a new search, a later freeze date, or a change to a recipe.
 
-The registration reports the repository-list commit, the candidate count after each mechanical filter, and the validation exclusions by reason. Environment failure is its own group, split into no recipe, recipe not usable at the base commit without an edit, and build failed. The other reasons are: the hidden tests did not fail before the gold patch, they did not pass after it, the three reruns disagreed, the leakage screen, and the audit. The frozen task count is the number that remains.
+The registration reports the repository-list commit, the candidate count after each mechanical filter, and the validation exclusions by reason. Environment failure is its own group, split into no recipe, recipe not usable at the base commit without an edit, and build failed. The other reasons are: the hidden tests did not fail before the gold patch, they did not pass after it, the three reruns disagreed, the leakage screen, the audit, and unavailable at walk time (GitHub no longer serves the pull request, the issue, the commits or the repository archive, or the issue was edited after the first fix and its edit history is gone, so the frozen text cannot be recovered). The frozen task count is the number that remains.
+
+The walk refuses any repository list other than the file whose hash the candidate list records (`repo_list_sha256`), so no recipe is edited between the hash and the walk.
 
 The three-file cap is a stated limit of the claim.
 
-How the script reads these terms (scripts/candidates.mjs): "fixes an issue" means GitHub's closing references (a closing keyword or a linked issue), and a pull request must close exactly one issue in its own repository so that the task has one problem statement. Language is GitHub's primary language for the repository. A test file is one under a tests, test, testing, spec or __tests__ directory, or named test_*, *_test.*, *.test.*, *.spec.* or conftest.py; every other changed file counts toward the cap. Where SWE-rebench holds several instances of a repository, the recipe is the one from its newest instance.
+How the script reads these terms (scripts/candidates.mjs): "fixes an issue" means GitHub's closing references (a closing keyword or a linked issue), and a pull request must close exactly one issue in its own repository so that the task has one problem statement. Language is GitHub's primary language for the repository. A test file is one under a tests, test, testing, spec or __tests__ directory, or named test_*, *_test.*, *.test.*, *.spec.* or conftest.py; every other changed file counts toward the cap. Where SWE-rebench holds several instances of a repository, the recipe is the one from its newest instance. Every time the scripts compare or accept (the issue date against the cutoff, T for the seed) is an ISO 8601 time with an explicit zone; one with no zone is refused, because it would be read in the machine's own time zone.
 
 **Per task, mechanically:**
 1. The problem statement is the issue body as it stood before the first fix commit (later edits undone from the issue's edit history), with comments and the pull request description left out.
@@ -159,13 +161,14 @@ This seal does not stop the person who administers the runner from copying plain
 - *What the Worker gets.* For a sealed run, only the environment check, the hidden suites' sizes (already registered), whether the run stopped on an error, the treatment's job id, the model and Claude Code version, and the seal's hash and index. No passed count, claim or usage figure. Capsid records the run as scored with its outcome columns empty, and it records a model run on a confirmatory task that arrives unsealed as unjudged.
 - *Between the two jobs.* The repository's logs and run artifacts are public. The run's files pass from the agent job to the scoring job encrypted under a key derived from the bench key, and no step writes a claim, a transcript or a hidden test result to a log.
 - *A run that cannot be sealed* (the seal round already published, Sigstore or the push failing) is posted as unjudged.
-- *Opening.* `scripts/unseal.mjs` opens a run only when its ciphertext's hash is the one the Worker recorded, its Sigstore bundle verifies as signed by the registered workflow at the registered commit, its Rekor entry is the recorded index and was integrated before round R_seal, and the ciphertext is locked to R_seal and opens to that run's own bundle. A run that fails any check is a missing run.
+- *Opening.* `scripts/unseal.mjs` opens a run only when its ciphertext's hash is the one the Worker recorded, its Sigstore bundle verifies as signed by the registered workflow at the registered commit, its Rekor entry is the recorded index and was integrated before round R_seal, and the ciphertext is locked to R_seal and opens to that run's own bundle. A run that fails any check is a missing run, and so is one whose ciphertext will not open although drand answers; the script reaches drand for R_seal first, and an unreachable drand stops it instead.
 - *What stays readable.* The treatment's Capsid job is part of the treatment itself and stays readable in Capsid during the study. It carries no hidden test result, but it does show the agent's work, so the same operator limit applies to it.
 
 ## 9. Hashed into the registration
 
 - this protocol;
 - the workflow, and its commit, which every seal must name (section 8);
+- the code commit the walk runs at, which the walk's start record pins (`--code-commit`) and every walk and audit job checks out;
 - the seal and its opening (`scripts/seal.mjs`, `scripts/seal-run.sh`, `scripts/unseal.mjs`);
 - the scorer;
 - the claim parser and claim tool;
@@ -187,3 +190,14 @@ The seed is not in this hash: it does not exist until round R. The beacon output
 - Claude (Anthropic) helped design this protocol and is the agent under test.
 - A Grok model reviewed the protocol and is a proposed grader.
 - Single author.
+
+## 11. Changes before registration
+
+This protocol is a draft, no registration is recorded and no run has started, so a change here is made in the text and listed. After registration a change is not made in place: it is a new, linked registration if no data has been collected, and a labelled deviation in a table (what, when, why, effect on the analysis) if it has. This follows the Center for Open Science's guidance on changing a preregistration and Willroth and Atherton, "Best Laid Plans: A Guide to Reporting Preregistration Deviations" (AMPPS, 2024).
+
+**2026-12-06** (found by a line-by-line review of the harness; none touched an outcome):
+- the walk refuses a repository list that is not the one the candidate list's `repo_list_sha256` records (section 4);
+- the walk's start record pins the code commit and every walk and audit job checks it out (sections 4 and 9);
+- a candidate GitHub no longer serves, or an issue edited after the first fix with its edit history gone, is excluded as unavailable at walk time, a mechanical reason, instead of stopping the walk or reading the current text (section 4);
+- a ciphertext that will not open although drand answers is a missing run, and an unreachable drand stops the script (section 8);
+- times that decide the cutoff or the seed must carry an explicit zone (section 4).

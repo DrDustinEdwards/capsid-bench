@@ -26,10 +26,18 @@ export const QUICKNET = {
 const DST = "BLS_SIG_BLS12381G1_XMD:SHA-256_SSWU_RO_NUL_";
 const HOSTS = ["https://api.drand.sh", "https://drand.cloudflare.com"];
 
+// An ISO 8601 date and time with an explicit zone (Z or an offset). Date.parse reads one with
+// no zone in the machine's time zone, so the same text would name different instants on
+// different machines.
+export const isoInstant = (t) =>
+  typeof t === "string" &&
+  /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(t) &&
+  Number.isFinite(Date.parse(t));
+
 // R = floor((T - genesis) / period) + 1, and the time round R is produced.
 export function roundAt(t) {
-  const seconds = Date.parse(t) / 1000;
-  if (!Number.isFinite(seconds) || !t.endsWith("Z")) throw new Error(`not a UTC instant: ${t}`);
+  const seconds = isoInstant(t) && t.endsWith("Z") ? Date.parse(t) / 1000 : Number.NaN;
+  if (!Number.isFinite(seconds)) throw new Error(`not a UTC instant: ${t}`);
   if (seconds < QUICKNET.genesis_time) throw new Error("T is before quicknet's genesis");
   return Math.floor((seconds - QUICKNET.genesis_time) / QUICKNET.period) + 1;
 }

@@ -56,6 +56,10 @@ jobs:
           cd walk-state
           git ls-remote --exit-code --heads origin walk > /dev/null || { echo "recorded=false" >> "$GITHUB_OUTPUT"; exit 0; }
           git fetch -q origin walk && git checkout -q -B walk origin/walk
+          # The code the walk started with (bench-walk.yml pins it in the start record).
+          pinned="$(head -1 log.jsonl | jq -r '.code_commit // empty')"
+          [ -n "${pinned}" ] || { echo "the start record pins no code commit" >&2; exit 1; }
+          git -C .. fetch -q --depth=1 origin "${pinned}" && git -C .. checkout -q --detach "${pinned}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           printf '%s' "${BODY}" > "${RUNNER_TEMP}/comment.txt"

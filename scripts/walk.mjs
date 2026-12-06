@@ -15,6 +15,10 @@
 // screen), second-read (one task put to the second reader), wait (an author audit is open)
 // and done.
 //
+// The start record also pins the code commit (--code-commit, the workflow's checkout); `step`
+// takes the commit it runs at and refuses any other, and the workflows check out the pinned
+// commit. `step` refuses a repository list that is not the one the frame was built from.
+//
 // The second reader (scripts/audit.mjs) is frozen in the start record: SECOND_READER_URL,
 // SECOND_READER_MODEL and SECOND_READER_KEY name it; a change after the start is refused.
 
@@ -29,6 +33,8 @@ import {
   introducedIdentifiers,
   leakage,
   prepare,
+  Unavailable,
+  UNAVAILABLE,
 } from "./prepare-candidate.mjs";
 import {
   askSecondReader,
@@ -147,6 +153,24 @@ function loadFrame(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
+// The repository list the frame was built from, and so the recipes: refused unless it is the
+// file whose hash the frame records.
+export function loadRepos(path, frame) {
+  const text = readFileSync(path, "utf8");
+  if (sha256(text) !== frame.repo_list_sha256)
+    throw new Error(`${path} is not the repository list the frame was built from`);
+  return JSON.parse(text);
+}
+
+// The walk runs the code it started with: the start record pins the commit, and a step
+// run from any other is refused.
+export function assertPinned(start, codeCommit) {
+  if (!/^[0-9a-f]{40}$/.test(start?.code_commit ?? ""))
+    throw new Error("the start record pins no code commit");
+  if (codeCommit !== start.code_commit)
+    throw new Error(`the walk started at code commit ${start.code_commit}, not ${codeCommit}`);
+}
+
 // Which of `names` occur as whole words anywhere in the repository at the base commit:
 // one archive download and one grep over it.
 async function namesInBase(repo, base, names) {
@@ -155,6 +179,8 @@ async function namesInBase(repo, base, names) {
     const response = await fetch(`https://api.github.com/repos/${repo}/tarball/${base}`, {
       headers: githubHeaders(process.env.GITHUB_TOKEN, "capsid-bench-walk"),
     });
+    if ([404, 410, 451].includes(response.status))
+      throw new Unavailable(`the archive of ${repo} at ${base} answered ${response.status}`);
     if (!response.ok)
       throw new Error(`the archive of ${repo} at ${base} answered ${response.status}`);
     writeFileSync(join(work, "base.tar.gz"), Buffer.from(await response.arrayBuffer()));
@@ -200,13 +226,22 @@ async function gates(dir, candidate, recipe, position) {
       unreadable_runs: result.unreadable_runs,
       detail: result.detail,
     };
+  let inBase;
+  try {
+    inBase = await namesInBase(
+      candidate.repo,
+      instance.base_commit,
+      addedIdentifiers(instance.patch),
+    );
+  } catch (err) {
+    if (err instanceof Unavailable)
+      return { ...base, event: "excluded", step: "leakage", reason: UNAVAILABLE };
+    throw err;
+  }
   const matches = leakage(
     instance.patch,
     instance.problem_statement ?? "",
-    introducedIdentifiers(
-      instance.patch,
-      await namesInBase(candidate.repo, instance.base_commit, addedIdentifiers(instance.patch)),
-    ),
+    introducedIdentifiers(instance.patch, inBase),
   );
   if (matches.length)
     return { ...base, event: "excluded", step: "leakage", reason: "leakage screen", matches };
@@ -249,6 +284,7 @@ async function main() {
         "commenter",
         "body-file",
         "author",
+        "code-commit",
       ].map((k) => [k, { type: "string" }]),
     ),
   });
@@ -265,6 +301,8 @@ async function main() {
       throw new Error(`N is fixed at ${N} by the registration`);
     if (!/^[0-9a-f]{64}$/.test(values.registration ?? ""))
       throw new Error("start needs the registration's --registration sha256");
+    if (!/^[0-9a-f]{40}$/.test(values["code-commit"] ?? ""))
+      throw new Error("start needs --code-commit, the 40-character commit the walk runs at");
     const second_reader = secondReaderConfig(process.env, readFileSync(PROMPT_PATH));
     const record = {
       event: "start",
@@ -273,13 +311,18 @@ async function main() {
       cap: REPO_CAP,
       frame_sha256: FRAME_SHA256,
       registration_sha256: values.registration,
+      code_commit: values["code-commit"],
       beacon,
       second_reader,
     };
     if (log.length) {
-      const same = ["seed", "n", "registration_sha256"].every((k) => log[0][k] === record[k]);
+      const same = ["seed", "n", "registration_sha256", "code_commit"].every(
+        (k) => log[0][k] === record[k],
+      );
       if (!same)
-        throw new Error("the walk has already started with another seed, N or registration");
+        throw new Error(
+          "the walk has already started with another seed, N, registration or code commit",
+        );
       return console.log(JSON.stringify({ action: "started", seed: log[0].seed, n: log[0].n }));
     }
     mkdirSync(dir, { recursive: true });
@@ -293,6 +336,7 @@ async function main() {
     const frame = loadFrame(values.frame);
     const state = replay(frame.candidates, log);
     const next = nextAction(state);
+    if (command === "step") assertPinned(log[0], values["code-commit"]);
     if (command === "status") {
       return console.log(
         JSON.stringify({
@@ -313,7 +357,7 @@ async function main() {
         reason: "repository at cap",
       });
     if (next.action === "validate") {
-      const repos = JSON.parse(readFileSync(values.repos, "utf8"));
+      const repos = loadRepos(values.repos, frame);
       const candidate = state.byId.get(next.task_id);
       const recipe = repos.repos.find((r) => r.repo === candidate.listed_as)?.recipe ?? null;
       const record = await gates(dir, candidate, recipe, next.position);
