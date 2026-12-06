@@ -99,7 +99,7 @@ test("a candidate is skipped once its repository has 2 accepted tasks", () => {
   assert.equal(replay(frame, log).accepted.length, 7);
 });
 
-test("either reader's out keeps a task out of the accepted set and off its repository's cap", () => {
+test("either reader's out keeps a task out of the accepted set, and a response that marks nothing leaves the author's accept standing", () => {
   const log = [start(2), ...both(0, "in", "out"), ...both(1, "out", "in"), ...both(2, "in")];
   assert.deepEqual(replay(frame, log).accepted, [order[2]]);
   assert.equal(nextAction(replay(frame, log)).position, 4);
