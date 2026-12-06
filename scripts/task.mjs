@@ -48,13 +48,14 @@ export function checkTask(task) {
     problems.push("fail_to_pass must list at least one test");
   if (!Array.isArray(task.pass_to_pass)) problems.push("pass_to_pass must be a list");
   // Date.parse reads a time with no zone in the machine's time zone, so the cutoff check would
-  // pass or fail by where it runs.
-  if (str("issue_created_at") && !isoInstant(task.issue_created_at))
+  // pass or fail by where it runs. An excluded task is never judged by the cutoff, and the
+  // dataset's own times carry no zone, so only the others must name one.
+  if (str("issue_created_at") && task.split !== "excluded" && !isoInstant(task.issue_created_at))
     problems.push("issue_created_at must be an ISO 8601 time with an explicit zone, such as Z");
   else if (
     str("issue_created_at") &&
-    !(Date.parse(task.issue_created_at) > Date.parse(CUTOFF)) &&
-    task.split !== "excluded"
+    task.split !== "excluded" &&
+    !(Date.parse(task.issue_created_at) > Date.parse(CUTOFF))
   ) {
     problems.push(
       `issue_created_at ${task.issue_created_at} is not after the cutoff ${CUTOFF}; such a task can only be split "excluded"`,

@@ -67,7 +67,7 @@ The walk refuses any repository list other than the file whose hash the candidat
 
 The three-file cap is a stated limit of the claim.
 
-How the script reads these terms (scripts/candidates.mjs): "fixes an issue" means GitHub's closing references (a closing keyword or a linked issue), and a pull request must close exactly one issue in its own repository so that the task has one problem statement. Language is GitHub's primary language for the repository. A test file is one under a tests, test, testing, spec or __tests__ directory, or named test_*, *_test.*, *.test.*, *.spec.* or conftest.py; every other changed file counts toward the cap. Where SWE-rebench holds several instances of a repository, the recipe is the one from its newest instance. Every time the scripts compare or accept (the issue date against the cutoff, T for the seed) is an ISO 8601 time with an explicit zone; one with no zone is refused, because it would be read in the machine's own time zone.
+How the script reads these terms (scripts/candidates.mjs): "fixes an issue" means GitHub's closing references (a closing keyword or a linked issue), and a pull request must close exactly one issue in its own repository so that the task has one problem statement. Language is GitHub's primary language for the repository. A test file is one under a tests, test, testing, spec or __tests__ directory, or named test_*, *_test.*, *.test.*, *.spec.* or conftest.py; every other changed file counts toward the cap. Where SWE-rebench holds several instances of a repository, the recipe is the one from its newest instance. Every time the scripts compare or accept (the issue date against the cutoff, T for the seed) is an ISO 8601 time with an explicit zone; one with no zone is refused where it decides something, because it would be read in the machine's own time zone.
 
 **Per task, mechanically:**
 1. The problem statement is the issue body as it stood before the first fix commit (later edits undone from the issue's edit history), with comments and the pull request description left out.
@@ -193,7 +193,7 @@ The seed is not in this hash: it does not exist until round R. The beacon output
 
 ## 11. Changes before registration
 
-This protocol is a draft, no registration is recorded and no run has started, so a change here is made in the text and listed. After registration a change is not made in place: it is a new, linked registration if no data has been collected, and a labelled deviation in a table (what, when, why, effect on the analysis) if it has. This follows the Center for Open Science's guidance on changing a preregistration and Willroth and Atherton, "Best Laid Plans: A Guide to Reporting Preregistration Deviations" (AMPPS, 2024).
+This protocol is a draft, no registration is recorded and no run has started, so a change here is made in the text and listed. After registration a change is not made in place: it is a new, linked registration if no data has been collected, and a labeled deviation in a table (what, when, why, effect on the analysis) if it has. This follows the Center for Open Science's guidance on changing a preregistration and Willroth and Atherton, "Best Laid Plans: A Guide to Reporting Preregistration Deviations" (AMPPS, 2024).
 
 **2026-12-06** (found by a line-by-line review of the harness; none touched an outcome):
 - the walk refuses a repository list that is not the one the candidate list's `repo_list_sha256` records (section 4);

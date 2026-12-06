@@ -45,6 +45,11 @@ test("a task time with no zone is refused, since its cutoff check would depend o
       checkTask({ ...TASK, issue_created_at }).some((p) => /explicit zone/.test(p)),
       issue_created_at,
     );
+  // An excluded task is not judged by the cutoff, so the dataset's zoneless time stands.
+  assert.deepEqual(
+    checkTask({ ...TASK, split: "excluded", issue_created_at: "2026-02-11 10:41:24" }),
+    [],
+  );
   for (const issue_created_at of ["2026-07-15T00:00:00Z", "2026-07-15T02:00:00+02:00"])
     assert.deepEqual(checkTask({ ...TASK, issue_created_at }), [], issue_created_at);
   // The same text on a machine in another zone: the test file runs under TZ set both ways.
