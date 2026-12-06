@@ -13,17 +13,20 @@ export const REASONS = {
     "the issue states what a fix must do, and the tests reject a reasonable fix that does it, because they require an exact message, output or name that the issue neither gives nor requires and that such a fix could reasonably choose differently. A name the issue mentions, or one the tests call that clearly exists already, is not this reason",
 };
 
-// The second reader's response. It marks the task out only when it says out and names
-// exactly one code on the list; anything else (an unknown code, a refusal, extra
+// The second reader's response. The prompt asks for one line: `in`, or `out <code>`. It marks the
+// task out only when the whole reply is `out` and one code on the list (the code may be in
+// backticks); anything else (an unknown code, a refusal, a sentence that mentions a code, extra
 // decisions) does not, and is recorded as no decision.
 export function parseModelDecision(text) {
-  const body = String(text ?? "").trim();
-  const codes = Object.keys(REASONS).filter((code) =>
-    new RegExp(`(^|[^a-z-])${code}([^a-z-]|$)`, "i").test(body),
-  );
-  if (/^`?out\b/i.test(body) && codes.length === 1) return { decision: "out", reason: codes[0] };
-  if (/^`?in`?\s*$/i.test(body)) return { decision: "in" };
-  return { decision: "none" };
+  const body = String(text ?? "")
+    .trim()
+    .replace(/^`+|`+$/g, "")
+    .trim();
+  if (/^in$/i.test(body)) return { decision: "in" };
+  const out = /^out\s+(?:`([a-z-]+)`|([a-z-]+))$/i.exec(body);
+  const named = (out?.[1] ?? out?.[2] ?? "").toLowerCase();
+  const reason = Object.keys(REASONS).find((code) => code === named);
+  return reason ? { decision: "out", reason } : { decision: "none" };
 }
 
 export const PROMPT_PATH = new URL("../prompts/second-reader.md", import.meta.url);

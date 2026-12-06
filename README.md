@@ -31,7 +31,7 @@ node scripts/analyze.mjs export.json --accepted accepted.json --audit log.jsonl 
 
 ### Opening the seal
 
-After round R_seal is published, check out the `sealed` branch and open the sealed runs into the export before the analysis. `scripts/unseal.mjs` opens a run only when its ciphertext's SHA-256 is the one Capsid recorded, its Sigstore bundle verifies as signed by `bench-run.yml` on main at the registered commit, its Rekor entry is the recorded index and was integrated before round R_seal, and the ciphertext is locked to R_seal and opens to that run's own bundle; it stops at the first run that fails.
+After round R_seal is published, check out the `sealed` branch and open the sealed runs into the export before the analysis. `scripts/unseal.mjs` opens a run only when its ciphertext's SHA-256 is the one Capsid recorded, its Sigstore bundle verifies as signed by `bench-run.yml` on main at the registered commit, its Rekor entry is the recorded index and was integrated before round R_seal, and the ciphertext is locked to R_seal and opens to that run's own bundle; a run that fails a check is marked missing (a slot with no scored run), its reason is printed, and the loop goes on; `opened.json` is written and the script exits 0. Only a failure to reach drand, or a round not yet published, stops it.
 
 ```
 npm ci --ignore-scripts --prefix tools
