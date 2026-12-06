@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   auditBody,
@@ -257,4 +261,37 @@ test("the author's packet is the second reader's: the issue and the tests, never
 test("the frozen frame's hash is the committed file's", () => {
   const bytes = readFileSync(new URL("../frame/candidates.json", import.meta.url));
   assert.equal(createHash("sha256").update(bytes).digest("hex"), FRAME_SHA256);
+});
+
+test("record with no commenter records nothing and says so, instead of throwing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "walk-record-"));
+  try {
+    const opened = {
+      event: "audit opened",
+      reader: "author",
+      task_id: "sample__a-0",
+      position: 1,
+      issue: 7,
+    };
+    writeFileSync(join(dir, "log.jsonl"), `${JSON.stringify(opened)}\n`);
+    const run = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../scripts/walk.mjs", import.meta.url)),
+        "record",
+        "--dir",
+        dir,
+        "--issue",
+        "7",
+        "--author",
+        "someone",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), { recorded: false, why: "not this audit's reader" });
+    assert.equal(readFileSync(join(dir, "log.jsonl"), "utf8").trim().split("\n").length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
