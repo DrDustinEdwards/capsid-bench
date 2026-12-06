@@ -383,7 +383,11 @@ async function main() {
       )
     )
       return console.log(JSON.stringify({ recorded: false, why: "already recorded" }));
-    if (!values.author || values.commenter.toLowerCase() !== values.author.toLowerCase())
+    if (
+      !values.author ||
+      !values.commenter ||
+      values.commenter.toLowerCase() !== values.author.toLowerCase()
+    )
       return console.log(JSON.stringify({ recorded: false, why: "not this audit's reader" }));
     const parsed = parseDecision(readFileSync(values["body-file"], "utf8"));
     if (!parsed)

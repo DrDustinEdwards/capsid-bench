@@ -12,7 +12,7 @@ What the repository still does is the study's data side: the task files, the fra
 
 ## Setup
 
-- Secrets: `BENCH_KEY` (the seal's own key for locking files between jobs), `SECOND_READER_KEY` for the walk's second reader. Variables: `SEAL_T`, `SECOND_READER_URL`, `SECOND_READER_MODEL`.
+- Secrets: `SECOND_READER_KEY` for the walk's second reader. Variables: `SECOND_READER_URL`, `SECOND_READER_MODEL`. `BENCH_KEY` (the seal's key for locking files between jobs) and `SEAL_T` belonged to the retired run workflow; no workflow reads them now, and `scripts/seal.mjs` reads `BENCH_KEY` from its environment and the time from `--t` when run by hand.
 - No model run without Dustin's yes.
 
 ## Tasks
