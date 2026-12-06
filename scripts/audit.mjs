@@ -52,7 +52,9 @@ export function secondPrompt(template, instance) {
     instance.test_patch,
     "TASK>>>",
   ].join("\n");
-  return template.replace("{{REASONS}}", reasons).replace("{{TASK}}", task);
+  // Replacer functions, so a `$&`, `$'` or `$$` in the issue or the test patch (shell and regex code is full of
+  // them) reaches the reader as written instead of being read as a replacement pattern.
+  return template.replace("{{REASONS}}", () => reasons).replace("{{TASK}}", () => task);
 }
 
 // The registered second reader, from the environment.

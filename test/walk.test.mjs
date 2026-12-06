@@ -191,6 +191,18 @@ test("the second reader marks out only with out and exactly one listed code", ()
   }
 });
 
+test("a dollar sign pattern in the issue or the test patch reaches the second reader as written", () => {
+  const prompt = secondPrompt("{{REASONS}}\n{{TASK}}", {
+    repo: "sample/a",
+    problem_statement: "Run it with $& and $' and $$ and $` in the shell.",
+    FAIL_TO_PASS: ["t1"],
+    test_patch: "+echo $$",
+  });
+  assert.ok(prompt.includes("Run it with $& and $' and $$ and $` in the shell."));
+  assert.ok(prompt.includes("+echo $$\nTASK>>>"));
+  assert.equal(prompt.includes("{{TASK}}"), false);
+});
+
 test("the second reader's prompt holds the list and the packet but never the gold patch, and its vendor is not Anthropic", () => {
   const prompt = secondPrompt("{{REASONS}}\n{{TASK}}", {
     repo: "sample/a",
