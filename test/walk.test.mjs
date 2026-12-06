@@ -14,7 +14,14 @@ import {
   secondPrompt,
   secondReaderConfig,
 } from "../scripts/audit.mjs";
-import { FRAME_SHA256, nextAction, permutation, replay } from "../scripts/walk.mjs";
+import {
+  assertPinned,
+  FRAME_SHA256,
+  loadRepos,
+  nextAction,
+  permutation,
+  replay,
+} from "../scripts/walk.mjs";
 
 // The walk (protocol section 4, "Audit" and "Draw") replayed from hand-made logs over a
 // fake frame: repositories in the "sample" namespace.
@@ -291,6 +298,68 @@ test("record with no commenter records nothing and says so, instead of throwing"
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(JSON.parse(run.stdout), { recorded: false, why: "not this audit's reader" });
     assert.equal(readFileSync(join(dir, "log.jsonl"), "utf8").trim().split("\n").length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the walk refuses a repository list that is not the one the frame was built from", () => {
+  const dir = mkdtempSync(join(tmpdir(), "walk-repos-"));
+  try {
+    const text = `${JSON.stringify({ repos: [{ repo: "a/b", recipe: { install: "pip install ." } }] })}\n`;
+    writeFileSync(join(dir, "repos.json"), text);
+    const frameOf = (sha) => ({ repo_list_sha256: sha });
+    const sha = createHash("sha256").update(text).digest("hex");
+    assert.equal(loadRepos(join(dir, "repos.json"), frameOf(sha)).repos[0].repo, "a/b");
+    // One recipe edited: the same shape, other bytes.
+    writeFileSync(join(dir, "repos.json"), text.replace("pip install .", "pip install -e ."));
+    assert.throws(
+      () => loadRepos(join(dir, "repos.json"), frameOf(sha)),
+      /not the repository list/,
+    );
+    // The committed frame and list agree.
+    const frame = JSON.parse(readFileSync(new URL("../frame/candidates.json", import.meta.url)));
+    assert.equal(
+      loadRepos(fileURLToPath(new URL("../frame/repos.json", import.meta.url)), frame).dataset,
+      frame.dataset,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a step runs only at the code commit the start record pinned", () => {
+  const pinned = "a".repeat(40);
+  assertPinned({ code_commit: pinned }, pinned);
+  assert.throws(() => assertPinned({ code_commit: pinned }, "b".repeat(40)), /not b{40}/);
+  assert.throws(() => assertPinned({ code_commit: pinned }, undefined), /not undefined/);
+  assert.throws(() => assertPinned({}, pinned), /pins no code commit/);
+  assert.throws(() => assertPinned(undefined, pinned), /pins no code commit/);
+});
+
+test("start refuses to begin without the code commit to pin", () => {
+  const dir = mkdtempSync(join(tmpdir(), "walk-start-"));
+  try {
+    writeFileSync(
+      join(dir, "beacon.json"),
+      JSON.stringify({ randomness: "c".repeat(64), t: "2026-12-01T00:00:00Z", round: 1 }),
+    );
+    const run = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../scripts/walk.mjs", import.meta.url)),
+        "start",
+        "--dir",
+        join(dir, "walk"),
+        "--beacon",
+        join(dir, "beacon.json"),
+        "--registration",
+        "d".repeat(64),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.notEqual(run.status, 0);
+    assert.match(run.stderr, /--code-commit/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

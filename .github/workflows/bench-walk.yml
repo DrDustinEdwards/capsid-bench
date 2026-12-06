@@ -70,6 +70,16 @@ jobs:
             git checkout -q --orphan walk && git rm -rfq .
           fi
 
+      - name: Run the code the walk started with
+        run: |
+          set -euo pipefail
+          # The start record pins the commit the walk runs at; every later job checks it out.
+          if [ -s walk-state/log.jsonl ]; then
+            pinned="$(head -1 walk-state/log.jsonl | jq -r '.code_commit // empty')"
+            [ -n "${pinned}" ] || { echo "the start record pins no code commit" >&2; exit 1; }
+            git fetch -q --depth=1 origin "${pinned}" && git checkout -q --detach "${pinned}"
+          fi
+
       - name: Start, or check the start against the log
         if: inputs.t != ''
         env:
@@ -80,7 +90,7 @@ jobs:
           npm ci --silent --ignore-scripts --prefix tools
           NOBLE_BLS="${PWD}/tools/node_modules/@noble/curves/bls12-381.js" node scripts/seed.mjs --t "${T}" > "${RUNNER_TEMP}/seed.json"
           cat "${RUNNER_TEMP}/seed.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          node scripts/walk.mjs start --dir walk-state --beacon "${RUNNER_TEMP}/seed.json" --registration "${REGISTRATION}"
+          node scripts/walk.mjs start --dir walk-state --beacon "${RUNNER_TEMP}/seed.json" --registration "${REGISTRATION}" --code-commit "$(git rev-parse HEAD)"
           cd walk-state && git add -A && { git diff --cached --quiet || { git commit -qm "walk: start" && git push -q origin walk; }; }
 
       - name: Install the harness
@@ -99,7 +109,7 @@ jobs:
           # Start no candidate with less than 90 minutes of the job left.
           budget=$(( (350 - 90 - 10) * 60 ))
           while [ "${SECONDS}" -lt "${budget}" ]; do
-            out="$(node scripts/walk.mjs step --frame frame/candidates.json --repos frame/repos.json --dir walk-state | tail -1)"
+            out="$(node scripts/walk.mjs step --frame frame/candidates.json --repos frame/repos.json --dir walk-state --code-commit "$(git rev-parse HEAD)" | tail -1)"
             echo "${out}" | tee -a "$GITHUB_STEP_SUMMARY"
             (cd walk-state && git add -A && { git diff --cached --quiet || { git commit -qm "walk: $(echo "${out}" | jq -r '[.action, .position // empty, .task_id // empty] | join(" ")')" && git push -q origin walk; }; })
             docker system prune -af --volumes > /dev/null

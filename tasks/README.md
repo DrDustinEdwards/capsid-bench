@@ -8,7 +8,7 @@ One JSON file per task, named `<task_id>.json`. `scripts/task.mjs check` enforce
 | `source` | `swe-rebench`, `swe-bench-live` or `own` |
 | `split` | `pilot`, `full` or `excluded`. The pilot's tasks are kept out of the full run. |
 | `repo` | `owner/name` on GitHub |
-| `issue_created_at` | When the issue was opened. Must be after 2026-06-30 (the model's cutoff) unless the split is `excluded`. |
+| `issue_created_at` | When the issue was opened, as an ISO 8601 time with a zone (such as `Z`). Must be after 2026-06-30 (the model's cutoff) unless the split is `excluded`, which may keep the dataset's zoneless time. |
 | `base_commit` | The commit the agent starts from |
 | `image` | The container image the task runs in |
 | `problem_statement` | The issue text, the only part of this file the agent sees |

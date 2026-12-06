@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -150,9 +150,9 @@ test("an opened bundle gives the fields the analysis reads, for its own run only
   );
 });
 
-test("unseal opens a run whose checks pass and marks one that fails as missing", async () => {
-  const { unseal } = await import("../scripts/unseal.mjs");
-  const { mkdirSync } = await import("node:fs");
+// A checkout of the sealed branch holding one ciphertext and bundle per run id, with the Rekor
+// entry integrated just before quicknet round 30000000, and the T that names that round.
+function sealedDir(ids) {
   const round = 30000000;
   const dir = mkdtempSync(join(tmpdir(), "sealed-"));
   mkdirSync(join(dir, "sealed"));
@@ -162,10 +162,17 @@ test("unseal opens a run whose checks pass and marks one that fails as missing",
       tlogEntries: [{ logIndex: "11", integratedTime: String(roundTime(round) - 60) }],
     },
   };
-  for (const id of ["bench_a", "bench_b"]) {
+  for (const id of ids) {
     writeFileSync(join(dir, "sealed", `${id}.tlock`), ciphertext);
     writeFileSync(join(dir, "sealed", `${id}.sigstore.json`), JSON.stringify(bundle));
   }
+  const t = new Date(roundTime(round) * 1000).toISOString().replace(/\.\d+Z$/, "Z");
+  return { dir, ciphertext, t };
+}
+
+test("unseal opens a run whose checks pass and marks one that fails as missing", async () => {
+  const { unseal } = await import("../scripts/unseal.mjs");
+  const { dir, ciphertext, t } = sealedDir(["bench_a", "bench_b"]);
   const sealedReport = (sha) => JSON.stringify({ sealed: { sha256: sha, log_index: 11 } });
   const data = {
     tasks: [],
@@ -178,13 +185,13 @@ test("unseal opens a run whose checks pass and marks one that fails as missing",
   };
   const opened = { run_id: "bench_a", report: { ...REPORT, run_id: "bench_a" } };
   const tlock = {
-    mainnetClient: () => ({}),
+    mainnetClient: () => ({ get: async () => ({}) }),
     timelockDecrypt: async () => Buffer.from(JSON.stringify(opened)),
   };
   const sigstore = { createVerifier: async () => ({ verify: () => {} }) };
   const out = await unseal(data, {
     sealedDir: dir,
-    t: new Date(roundTime(round) * 1000).toISOString().replace(/\.\d+Z$/, "Z"),
+    t,
     commit: "a".repeat(40),
     tlock,
     sigstore,
@@ -211,4 +218,43 @@ test("the analysis refuses an export with a sealed run still closed, and a missi
   );
   const scored = { status: "scored", report: "{}" };
   assert.deepEqual(slots([{ status: "missing", report: "{}" }, scored], new Set()), [null, scored]);
+});
+
+test("a ciphertext that will not open is a missing run, and an unreachable drand stops the script", async () => {
+  const { unseal } = await import("../scripts/unseal.mjs");
+  const ids = ["bench_a", "bench_b"];
+  const { dir, ciphertext, t } = sealedDir(ids);
+  const report = JSON.stringify({ sealed: { sha256: sha256(ciphertext), log_index: 11 } });
+  const data = { runs: ids.map((id) => ({ id, status: "scored", report })) };
+  const options = {
+    sealedDir: dir,
+    t,
+    commit: "a".repeat(40),
+    sigstore: { createVerifier: async () => ({ verify: () => {} }) },
+  };
+  const opened = { run_id: "bench_b", report: { ...REPORT, run_id: "bench_b" } };
+  // bench_a's ciphertext is corrupt; bench_b opens.
+  const tlock = {
+    mainnetClient: () => ({ get: async () => ({}) }),
+    timelockDecrypt: async () => {
+      if (calls++ === 0) throw new Error("decryption failed");
+      return Buffer.from(JSON.stringify(opened));
+    },
+  };
+  let calls = 0;
+  const out = await unseal(data, { ...options, tlock });
+  assert.equal(out.opened, 1);
+  assert.equal(out.data.runs[0].status, "missing");
+  assert.match(out.missing[0].reason, /decryption failed/);
+  assert.equal(out.data.runs[1].fail_to_pass_passed, 2);
+  // drand does not answer: nothing is marked missing, the script stops.
+  const down = {
+    mainnetClient: () => ({
+      get: async () => {
+        throw new Error("fetch failed");
+      },
+    }),
+    timelockDecrypt: async () => assert.fail("no run is opened without drand"),
+  };
+  await assert.rejects(unseal(data, { ...options, tlock: down }), /fetch failed/);
 });

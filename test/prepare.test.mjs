@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bodyAt, findBase, leakage, splitDiff } from "../scripts/prepare-candidate.mjs";
+import {
+  bodyAt,
+  findBase,
+  github,
+  leakage,
+  prepare,
+  splitDiff,
+  Unavailable,
+  UNAVAILABLE,
+} from "../scripts/prepare-candidate.mjs";
 
 // Turning a frame candidate into a task (protocol section 4): the base commit, the frozen
 // issue text and the leakage screen, against hand-made GitHub answers.
@@ -165,4 +174,80 @@ test("the leakage screen also matches identifiers the gold patch introduces, as 
     "identifier parse_rows",
   ]);
   assert.deepEqual(leakage(patch, "We call helper_one and parse rows by hand.", introduced), []);
+});
+
+test("an issue edited after the first fix with no edit history left cannot be undone", () => {
+  const edited = { body: "now names the fix", lastEditedAt: "2026-08-03T00:00:00Z" };
+  assert.equal(bodyAt(edited, "2026-08-01T00:00:00Z"), null);
+  assert.equal(
+    bodyAt({ ...edited, userContentEdits: { nodes: [] } }, "2026-08-01T00:00:00Z"),
+    null,
+  );
+  // Edited before the fix, or never: the current text is the text.
+  assert.equal(bodyAt(edited, "2026-08-04T00:00:00Z"), "now names the fix");
+});
+
+const CANDIDATE = {
+  task_id: "o__r-1",
+  repo: "o/r",
+  issue: { number: 1 },
+  pr: 2,
+  merged_at: "2026-08-01T00:00:00Z",
+  merge_commit: "m",
+  merge_parents: ["p"],
+  test_files: [],
+  fix_files: [],
+};
+
+test("a candidate GitHub no longer serves is excluded as unavailable at walk time, not thrown", async () => {
+  // A 404 on the API (a deleted repository, a force-pushed-away commit).
+  const answer = (status) => async () => new Response("{}", { status });
+  await assert.rejects(github("t", answer(404)).rest("/repos/o/r"), Unavailable);
+  await assert.rejects(github("t", answer(410)).diff("/repos/o/r/compare/a...b"), Unavailable);
+  // Another failure still stops the walk.
+  await assert.rejects(
+    github("t", answer(400)).rest("/repos/o/r"),
+    (err) => !(err instanceof Unavailable),
+  );
+  const gone = {
+    graphql: async () => {
+      throw new Unavailable("NOT_FOUND");
+    },
+  };
+  assert.deepEqual(await prepare(gone, CANDIDATE, {}), {
+    task_id: "o__r-1",
+    excluded: UNAVAILABLE,
+  });
+  // The issue or pull request answered null.
+  const nulls = { graphql: async () => ({ repository: { issue: null, pullRequest: null } }) };
+  assert.equal((await prepare(nulls, CANDIDATE, {})).excluded, UNAVAILABLE);
+  // An issue edited after the first fix whose history is empty.
+  const emptyHistory = {
+    graphql: async () => ({
+      repository: {
+        issue: {
+          body: "now names the fix",
+          createdAt: "2026-07-10T00:00:00Z",
+          lastEditedAt: "2026-09-01T00:00:00Z",
+          userContentEdits: { nodes: [], pageInfo: { hasPreviousPage: false } },
+        },
+        pullRequest: {
+          commits: {
+            totalCount: 1,
+            nodes: [
+              {
+                commit: {
+                  committedDate: "2026-07-20T00:00:00Z",
+                  authoredDate: "2026-07-20T00:00:00Z",
+                },
+              },
+            ],
+          },
+        },
+      },
+    }),
+    rest: async () => ({ parents: [{ sha: "p" }] }),
+    diff: async () => DIFF,
+  };
+  assert.equal((await prepare(emptyHistory, CANDIDATE, {})).excluded, UNAVAILABLE);
 });

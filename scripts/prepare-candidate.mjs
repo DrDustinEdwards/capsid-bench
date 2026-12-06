@@ -24,6 +24,13 @@ import { isTestPath } from "./candidates.mjs";
 import { githubHeaders, rateLimitedOrDown, retryingFetch, runMain } from "./net.mjs";
 
 export const BASE_NOT_FOUND = "base commit not found";
+// The registered reason for a candidate whose pull request, issue, commits or archive GitHub no
+// longer serves (deleted, hidden, made private, force-pushed away), or whose issue was edited
+// after the first fix with no edit history left to undo the edits from.
+export const UNAVAILABLE = "unavailable at walk time";
+
+export class Unavailable extends Error {}
+const GONE = new Set([404, 410, 451]);
 
 const API = "https://api.github.com";
 
@@ -39,6 +46,8 @@ export function github(token, fetchImpl = fetch) {
         delay: (r, attempt) => (rateLimitedOrDown(r.status) ? 5000 * 2 ** attempt : null),
       },
     );
+    if (GONE.has(response.status))
+      throw new Unavailable(`GitHub ${path} answered ${response.status}`);
     if (!response.ok) throw new Error(`GitHub ${path} answered ${response.status}`);
     return accept.endsWith("diff") ? response.text() : response.json();
   };
@@ -51,6 +60,8 @@ export function github(token, fetchImpl = fetch) {
         body: JSON.stringify({ query, variables }),
         headers: { "Content-Type": "application/json" },
       });
+      if (body.errors?.length && body.errors.every((e) => e.type === "NOT_FOUND"))
+        throw new Unavailable(`GitHub GraphQL: ${body.errors.map((e) => e.message).join("; ")}`);
       if (body.errors?.length)
         throw new Error(`GitHub GraphQL: ${body.errors.map((e) => e.message).join("; ")}`);
       return body.data;
@@ -95,11 +106,14 @@ export async function findBase(candidate, prCommits, { filesBetween, parentOf })
 
 // The issue body as it stood at `before` (the first fix commit's time). GitHub's edit
 // history lists each revision with the full text it left; the oldest is the original.
+// An issue edited after `before` whose history is empty cannot be undone: null, never the
+// current text, which the later edits may have written the solution into.
 export function bodyAt(issue, before) {
   const edits = [...(issue.userContentEdits?.nodes ?? [])]
     .filter((e) => e && typeof e.diff === "string")
     .sort((a, b) => (a.editedAt < b.editedAt ? -1 : 1));
-  if (!issue.lastEditedAt || issue.lastEditedAt <= before || edits.length === 0) return issue.body;
+  if (!issue.lastEditedAt || issue.lastEditedAt <= before) return issue.body ?? "";
+  if (edits.length === 0) return null;
   const standing = edits.filter((e) => e.editedAt <= before);
   return (standing.length ? standing[standing.length - 1] : edits[0]).diff;
 }
@@ -131,7 +145,18 @@ export async function editsBack(gh, vars, edits, before) {
   return { nodes };
 }
 
+// An instance, or { excluded } with a reason. What GitHub no longer serves is the registered
+// UNAVAILABLE exclusion, not a failure that stops the walk.
 export async function prepare(gh, candidate, recipe) {
+  try {
+    return await prepareInstance(gh, candidate, recipe);
+  } catch (err) {
+    if (err instanceof Unavailable) return { task_id: candidate.task_id, excluded: UNAVAILABLE };
+    throw err;
+  }
+}
+
+async function prepareInstance(gh, candidate, recipe) {
   const [owner, name] = candidate.repo.split("/");
   const data = await gh.graphql(ISSUE, {
     owner,
@@ -139,7 +164,9 @@ export async function prepare(gh, candidate, recipe) {
     issue: candidate.issue.number,
     pr: candidate.pr,
   });
-  const { pullRequest } = data.repository;
+  const { pullRequest } = data.repository ?? {};
+  if (!pullRequest || !data.repository.issue)
+    throw new Unavailable("the issue or pull request is gone");
   const firstCommit = pullRequest.commits.nodes[0]?.commit;
   const firstFix = firstCommit
     ? [firstCommit.committedDate, firstCommit.authoredDate].sort()[0]
@@ -153,6 +180,9 @@ export async function prepare(gh, candidate, recipe) {
       firstFix,
     ),
   };
+
+  const problemStatement = bodyAt(issue, firstFix);
+  if (problemStatement === null) return { task_id: candidate.task_id, excluded: UNAVAILABLE };
 
   const base = await findBase(candidate, pullRequest.commits.totalCount, {
     filesBetween: async (a, b) =>
@@ -181,7 +211,7 @@ export async function prepare(gh, candidate, recipe) {
     merge_commit: candidate.merge_commit,
     created_at: issue.createdAt,
     first_fix_at: firstFix,
-    problem_statement: bodyAt(issue, firstFix) ?? "",
+    problem_statement: problemStatement,
     patch,
     test_patch: testPatch,
     install_config: recipe,

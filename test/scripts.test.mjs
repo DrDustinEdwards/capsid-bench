@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { sweImageFor, taskFromRow, testList } from "../scripts/load-swe.mjs";
 import { checkTask } from "../scripts/task.mjs";
@@ -36,6 +37,33 @@ test("a task dated before the cutoff, or with an id, image or repo that could re
       checkTask({ ...TASK, repo }).some((p) => /repo/.test(p)),
       repo,
     );
+});
+
+test("a task time with no zone is refused, since its cutoff check would depend on the machine's zone", () => {
+  for (const issue_created_at of ["2026-07-15T00:00:00", "2026-07-15", "2026-07-15T00:00"])
+    assert.ok(
+      checkTask({ ...TASK, issue_created_at }).some((p) => /explicit zone/.test(p)),
+      issue_created_at,
+    );
+  // An excluded task is not judged by the cutoff, so the dataset's zoneless time stands.
+  assert.deepEqual(
+    checkTask({ ...TASK, split: "excluded", issue_created_at: "2026-02-11 10:41:24" }),
+    [],
+  );
+  for (const issue_created_at of ["2026-07-15T00:00:00Z", "2026-07-15T02:00:00+02:00"])
+    assert.deepEqual(checkTask({ ...TASK, issue_created_at }), [], issue_created_at);
+  // The same text on a machine in another zone: the test file runs under TZ set both ways.
+  const run = (tz) =>
+    spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `import("./scripts/task.mjs").then(({checkTask})=>console.log(JSON.stringify(checkTask(${JSON.stringify({ ...TASK, issue_created_at: "2026-07-01T00:00:00" })}))))`,
+      ],
+      { encoding: "utf8", env: { ...process.env, TZ: tz }, cwd: new URL("..", import.meta.url) },
+    ).stdout;
+  assert.equal(run("Pacific/Auckland"), run("America/Los_Angeles"));
+  assert.match(run("Pacific/Auckland"), /explicit zone/);
 });
 
 test("the loader reads SWE-bench's JSON-text test lists and its image naming", () => {
