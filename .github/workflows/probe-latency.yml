@@ -1,0 +1,26 @@
+name: probe-latency
+on:
+  push:
+    branches: [claude/project-thread-gq0vva]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Time trivial Workers with and without placement
+        run: |
+          for w in probe-a-plain probe-b-us-east-1 probe-e-chicago probe-f-us-east-2; do
+            url="https://$w.dustin-edwards.workers.dev/"
+            curl -s "$url" >/dev/null
+            ts=""
+            for i in $(seq 1 15); do
+              t=$(curl -s -o /tmp/o -w "%{time_total}" "$url?i=$i")
+              ts="$ts $(echo "$t*1000/1" | bc)"
+            done
+            echo "$w $(cat /tmp/o) ms:$ts"
+          done
