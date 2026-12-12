@@ -10,17 +10,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
-      - name: Time trivial Workers with and without placement
+      - name: Time Capsid's agent door against a trivial Worker
         run: |
-          for w in probe-a-plain probe-b-us-east-1 probe-e-chicago probe-f-us-east-2; do
-            url="https://$w.dustin-edwards.workers.dev/"
-            curl -s "$url" >/dev/null
+          time_it() {
             ts=""
             for i in $(seq 1 15); do
-              t=$(curl -s -o /tmp/o -w "%{time_total}" "$url?i=$i")
+              t=$("$@" -o /dev/null -s -w "%{time_total}")
               ts="$ts $(echo "$t*1000/1" | bc)"
             done
-            echo "$w $(cat /tmp/o) ms:$ts"
-          done
+            echo "$ts"
+          }
+          echo "colo $(curl -s https://probe-a-plain.dustin-edwards.workers.dev/)"
+          echo "plain  :$(time_it curl https://probe-a-plain.dustin-edwards.workers.dev/)"
+          echo "useast1:$(time_it curl https://probe-b-us-east-1.dustin-edwards.workers.dev/)"
+          echo "capsid401:$(time_it curl -X POST https://mcp.dustinedwards.info/ops/mcp -H 'content-type: application/json' -d '{}')"
+          echo "capsidhealth:$(time_it curl https://mcp.dustinedwards.info/health)"
+          echo "foxhound401:$(time_it curl -X POST https://admin-mcp.foxhoundapp.com/mcp -H 'content-type: application/json' -d '{}')"
