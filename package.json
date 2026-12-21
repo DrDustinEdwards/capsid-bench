@@ -11,9 +11,9 @@
   },
   "devDependencies": {
     "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v1.0.4",
-    "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009"
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.1.2000"
   },
   "engines": {
     "node": "26.13.1"
