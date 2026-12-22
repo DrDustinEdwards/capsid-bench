@@ -3,8 +3,8 @@
   "private": true,
   "description": "The seal (tlock-js, sigstore) and the drand check (@noble/curves), locked so every job installs the same tree with npm ci --prefix tools.",
   "dependencies": {
-    "@noble/curves": "2.5.0",
-    "sigstore": "5.0.2",
+    "@noble/curves": "2.5.1",
+    "sigstore": "5.0.3",
     "tlock-js": "0.9.0"
   }
 }
