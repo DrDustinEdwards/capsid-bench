@@ -10,7 +10,7 @@
     "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives-severity=error"
   },
   "devDependencies": {
-    "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v1.0.4",
+    "@dustinedwards/devkit": "github:DrDustinEdwards/devkit#v1.0.5",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000"
