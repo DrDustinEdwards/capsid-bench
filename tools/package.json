@@ -6,5 +6,8 @@
     "@noble/curves": "2.5.2",
     "sigstore": "5.0.3",
     "tlock-js": "0.9.0"
+  },
+  "overrides": {
+    "glob": "^15.0.14"
   }
 }
